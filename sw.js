@@ -1,6 +1,6 @@
 // Keeps Kb working offline. Bump VERSION when any app file changes.
 // K, Kj, Kn, Kt, Kg, Kq and Kb share one github.io address, so each app only clears its own caches.
-const VERSION = 'kb-v2';
+const VERSION = 'kb-v5';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'jspdf.umd.min.js', 'fonts.js', 'pdf.js', 'docx.js'];
 
 self.addEventListener('install', e => {

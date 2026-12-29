@@ -9,7 +9,10 @@ window.kbDocx = (title, chapters) => {
     if (!c.t.trim() && !ps.length) continue;
     body += para('Heading1', c.t);
     let flush = true;
-    for (const p of ps) {
+    let quoted = false;
+    for (let p of ps) {
+      if (p.startsWith('> ')) { p = p.slice(2); const by = /^\s*[—–]/.test(p); body += `<w:p><w:pPr><w:pStyle w:val="Quote"/>${by ? (p.length < 60 ? '<w:jc w:val="right"/>' : '<w:ind w:left="2220" w:right="480" w:hanging="300"/>') : quoted ? '<w:ind w:left="480" w:right="480" w:firstLine="480"/>' : ''}</w:pPr>${runs(p)}</w:p>`; quoted = flush = true; continue; }
+      quoted = false;
       if (p.trim() === '***') { body += `<w:p><w:pPr><w:pStyle w:val="SceneBreak"/></w:pPr><w:r><w:t>* * *</w:t></w:r></w:p>`; flush = true; }
       else if (!p.trim()) { body += para('First', ''); flush = true; }
       else { body += para(flush ? 'First' : 'Normal', p); flush = false; }
@@ -28,6 +31,7 @@ window.kbDocx = (title, chapters) => {
       + style('First', 'First Paragraph', '<w:ind w:firstLine="0"/>', '', 'Normal')
       + style('Title', 'Title', '<w:spacing w:before="4800"/><w:ind w:firstLine="0"/><w:jc w:val="center"/>', '<w:b/><w:sz w:val="32"/>')
       + style('Heading1', 'heading 1', '<w:keepNext/><w:pageBreakBefore/><w:spacing w:before="1200" w:after="360"/><w:ind w:firstLine="0"/><w:outlineLvl w:val="0"/>', '<w:b/>', 'First')
+      + style('Quote', 'Quote', '<w:spacing w:before="200" w:after="200" w:line="340" w:lineRule="auto"/><w:ind w:left="480" w:right="480" w:firstLine="0"/><w:contextualSpacing/>', '<w:sz w:val="21"/>')
       + style('SceneBreak', 'Scene Break', '<w:spacing w:before="120" w:after="120"/><w:ind w:firstLine="0"/><w:jc w:val="center"/>', '', 'First') + '</w:styles>',
     'word/document.xml': H + `<w:document ${NS}><w:body>${body}<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>`
   };

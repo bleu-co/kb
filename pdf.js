@@ -6,7 +6,8 @@ window.kbPdf = (title, chapters) => {
     doc.addFileToVFS(k + '.ttf', KB_FONTS[k]); doc.addFont(k + '.ttf', 'Inter', style);
   }
   doc.setProperties({title, creator: 'Kb'});
-  const face = (s, size = SIZE) => { doc.setFont('Inter', s); doc.setFontSize(size); };
+  let size = SIZE;
+  const face = (s, z = size) => { doc.setFont('Inter', s); doc.setFontSize(z); };
   const width = s => doc.getTextWidth(s);
   doc.setTextColor(20);
   /* words that keep their own style, broken into lines */
@@ -52,17 +53,25 @@ window.kbPdf = (title, chapters) => {
     if (!c.t.trim() && !ps.length) return;
     next(); doc.outline.add(null, c.t || 'Chapter ' + (n + 1), {pageNumber: page});
     y += 60;
-    if (c.t.trim()) { for (const row of lines(c.t, W - 2 * X, 0, 'medium')) { draw(row, y); y += LEAD; } y += LEAD; }
-    let flush = true;
-    for (const p of ps) {
-      if (p.trim() === '***') { if (y + 2 * LEAD > LAST) { next(); } face('normal'); doc.setTextColor(110); doc.text('*   *   *', W / 2, y + 5, {align: 'center'}); doc.setTextColor(20); y += LEAD * 1.6; flush = true; continue; }
+    size = SIZE; if (c.t.trim()) { for (const row of lines(c.t, W - 2 * X, 0, 'medium')) { draw(row, y); y += LEAD; } y += LEAD; }
+    let flush = true, quoted = false;
+    for (let p of ps) {
+      /* a quote: in from both sides, a little smaller, air above and below; a line that starts with a dash is its source */
+      const q = p.startsWith('> '); if (q) p = p.slice(2);
+      if (q !== quoted) { if (y > TOP + SIZE + 1) y += 8; flush = true; quoted = q; }
+      const by = q && /^\s*[—–]/.test(p), in_ = q ? IND : 0, lead = q ? 14.5 : LEAD; size = q ? 8.8 : SIZE;
+      if (!q && p.trim() === '***') { if (y + 2 * LEAD > LAST) { next(); } face('normal'); doc.setTextColor(110); doc.text('*   *   *', W / 2, y + 5, {align: 'center'}); doc.setTextColor(20); y += LEAD * 1.6; flush = true; continue; }
       if (!p.trim()) { y += LEAD; flush = true; continue; }
-      const L = lines(p, W - 2 * X, flush ? 0 : IND, 'normal'); flush = false;
+      /* the source sits to the right; a long one wraps as a block, clear of its dash */
+      face('normal'); const hang = by ? width('— ') : 0, room_ = W - 2 * X - 2 * in_;
+      const L = by ? lines(p, room_ - 3 * IND - hang, -hang, 'normal') : lines(p, room_, flush ? 0 : IND, 'normal'); flush = false;
+      const wide = by ? Math.max(...L.map(row => { const [x, s, st] = row.at(-1); face(st); return x + width(s); })) : 0; if (by) y += 3;
       L.forEach((row, i) => {
-        const left = L.length - i, room = Math.floor((LAST - y) / LEAD) + 1;
+        const left = L.length - i, room = Math.floor((LAST - y) / lead) + 1;
         /* no single line stranded at the foot or the head of a page */
         if (room < 1 || (i === 0 && left > 1 && room < 2) || (left === 2 && room === 1 && L.length > 2)) next();
-        draw(row, y); y += LEAD;
+        const x0 = by ? W - X - in_ - wide : X + in_;
+        draw(row, y, x0); y += lead;
       });
     }
   });
