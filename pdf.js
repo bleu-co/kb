@@ -1,11 +1,11 @@
 /* Kb: a book as a typeset A5 PDF. Same rules as the page: Inter, one size, indented paragraphs. */
-window.kbPdf = (title, chapters) => {
+window.kbPdf = (title, chapters, author = '') => {
   const W = 420, H = 595, X = 58, TOP = 64, SIZE = 10, LEAD = 16.5, IND = 16, LAST = H - 76;
   const doc = new jspdf.jsPDF({unit: 'pt', format: [W, H], compress: true, putOnlyUsedFonts: true});
   for (const [k, style] of [['r', 'normal'], ['m', 'medium'], ['i', 'italic'], ['b', 'bold'], ['z', 'bolditalic']]) {
     doc.addFileToVFS(k + '.ttf', KB_FONTS[k]); doc.addFont(k + '.ttf', 'Inter', style);
   }
-  doc.setProperties({title, creator: 'Kb'});
+  doc.setProperties({title, author, creator: 'Kb'});
   let size = SIZE;
   const face = (s, z = size) => { doc.setFont('Inter', s); doc.setFontSize(z); };
   const width = s => doc.getTextWidth(s);
@@ -43,9 +43,9 @@ window.kbPdf = (title, chapters) => {
   };
   const draw = (row, y, x0 = X) => row.forEach(([x, s, st]) => { face(st); doc.text(s, x0 + x, y); });
   let y = 220;
-  for (const row of lines(title, W - 2 * X, 0, 'medium')) {
-    const [x, s, st] = row.at(-1); face(st); draw(row, y, (W - x - width(s)) / 2); y += LEAD;
-  }
+  const centred = (text, st0) => { for (const row of lines(text, W - 2 * X, 0, st0)) { const [x, s, st] = row.at(-1); face(st); draw(row, y, (W - x - width(s)) / 2); y += LEAD; } };
+  centred(title, 'medium');
+  if (author) { y += 6; centred(author, 'normal'); }
   let page = 1;
   const next = () => { doc.addPage([W, H]); page++; face('normal', 7.5); doc.setTextColor(110); doc.text(String(page), W / 2, H - 38, {align: 'center'}); doc.setTextColor(20); y = TOP + SIZE; };
   chapters.forEach((c, n) => {

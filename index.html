@@ -109,7 +109,7 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 .mac .chs.none{padding-top:4px}.chs.none button{align-self:flex-start;display:block}
 .mac .shelf{max-width:36vw}
 .ph .shelf{display:flex;flex-direction:column}.ph .shelf>*{flex:none}.ph .ft button{min-height:44px}.ph .hd button{min-height:44px}
-.ph:has(.ed:focus,.ct:focus,.bt:focus,.sy input:focus) .jot{display:none}
+.ph:has(.ed:focus,.ct:focus,.bt:focus,.ba:focus,.sy input:focus) .jot{display:none}
 .sy{padding:14px 16px 6px;margin-top:8px}.fd{display:block;color:var(--faint);margin-bottom:15px}
 /* bold and italic */
 strong,b{font-weight:600}.f.italic{font-style:italic}.f.bold{font-weight:700}.f[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:5px}
@@ -121,6 +121,11 @@ strong,b{font-weight:600}.f.italic{font-style:italic}.f.bold{font-weight:700}.f[
 .ed p.qt+p:not(.qt),.rd p.qt+p:not(.qt){text-indent:0;margin-top:.8em}.ed p.qt.by,.rd p.qt.by{width:fit-content;max-width:calc(100% - var(--in)*5);margin-left:auto;padding-left:1.35em;text-indent:-1.35em;margin-top:.35em;text-wrap:pretty}
 /* notes: no indents, a small gap between lines instead */
 .ed.nt p:not(.qt){text-indent:0}.ed.nt p:not(.qt)+p:not(.qt){margin-top:7.5px}
+/* dragging */
+.li{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.li.nt .m{display:none}
+.li.drag{z-index:3;background:var(--bg);border-color:var(--ink);color:var(--ink);cursor:grabbing}.dragging{cursor:grabbing}.dragging .li:not(.drag):hover{color:var(--soft)}
+.sp *,.sp{text-orientation:sideways}
+.ba{font-size:14px;line-height:1.45;color:var(--soft);margin-top:3px}.rd .by_{font-weight:400;font-size:14px;color:var(--soft);margin-top:7.5px}
 .ft>div{flex:0 0 100%}.ph .sp{transition:height .3s,width .3s,margin-left .3s}.mac .sp{transition:width .3s}
 /* search */
 .jot .two{display:flex;gap:12px}.jot .nb{flex:1}.jot .qs{display:flex;align-items:center;gap:10px}.mac .qs{width:300px}.ph .qs{flex:0 0 108px;padding-right:6px;transition:flex-basis .2s}
@@ -153,11 +158,11 @@ const IDB={open(){return this.p??=new Promise((ok,no)=>{const r=indexedDB.open('
  async put(L){const d=await this.open();return new Promise((ok,no)=>{const t=d.transaction('books','readwrite'),s=t.objectStore('books');L.forEach(x=>s.put(x));t.oncomplete=ok;t.onerror=t.onabort=()=>no(t.error)})}};
 
 /* ---------- books ----------
-   one file per book: {v,t,ts,o,u,gone?,pages:{id:{t,x,o,ts,u,note?,d?,w?}},deleted:{id:time}}
+   one file per book: {v,t,a?,ts,o,u,gone?,pages:{id:{t,x,o,ts,u,note?,d?,w?}},deleted:{id:time}}
    x is the text, one paragraph a line; o the order; d and w the last day written and the words it began with */
 const DB=new Map(); /* id -> {b, sha, base:{pid:{u,h}}, seen} */
 const str=v=>typeof v==='string'?v:'',nu=(v,f=0)=>typeof v==='number'&&isFinite(v)?v:f;
-const normal=(id,d)=>{d=d&&typeof d==='object'?d:{};const b={id,t:str(d.t),ts:nu(d.ts),o:nu(d.o),u:nu(d.u),pages:{},deleted:{}};if(nu(d.gone))b.gone=d.gone;
+const normal=(id,d)=>{d=d&&typeof d==='object'?d:{};const b={id,t:str(d.t),ts:nu(d.ts),o:nu(d.o),u:nu(d.u),pages:{},deleted:{}};if(str(d.a))b.a=d.a;if(nu(d.gone))b.gone=d.gone;
  for(const[k,p]of Object.entries(d.pages||{}))if(p&&typeof p==='object'){const q=b.pages[k]={id:k,t:str(p.t),x:str(p.x),o:nu(p.o),ts:nu(p.ts),u:nu(p.u)};if(p.note)q.note=1;if(str(p.d)){q.d=p.d;q.w=nu(p.w)}}
  for(const[k,t]of Object.entries(d.deleted||{}))if(nu(t))b.deleted[k]=t;return b};
 const sorted=v=>v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sorted(v[k])])):v;
@@ -194,6 +199,20 @@ const inline=e=>{const R=[],walk=(n,b,i)=>{for(const c of n.childNodes){if(c.nod
  return R.map(([t,b,i])=>{const m=(b?'**':'')+(i?'*':''),w=t.trim();if(!m||!w||w.includes('*'))return t;const a=t.indexOf(w);return t.slice(0,a)+m+w+m+t.slice(a+w.length)}).join('')};
 const read=ed=>[...ed.childNodes].map(c=>c.nodeType===3?c.data:(c.classList.contains('qt')?'> ':'')+inline(c)).join('\n');
 
+/* ---------- typing: -- becomes a long dash, straight quotation marks become curly ---------- */
+const num_=(s,r)=>(s.match(r)||[]).length;
+const curl=(c,before)=>{const d=c==='"',open=d?'“':'‘',close=d?'”':'’',t=before.replace(/\*+$/,''),l=t.at(-1);
+ if(!l||/[\s(\[{\/]/.test(l))return open;
+ if(/[“‘]/.test(l))return l===open?close:open;
+ /* after a dash: it closes a quotation that is still open (“I thought—”), otherwise it opens one */
+ if(/[—–-]/.test(l))return(d?num_(t,/“/g)>num_(t,/”/g):num_(t,/‘/g)>num_(t,/’(?!\p{L})/gu))?close:open;
+ return close};
+/* what the last typed character changes: [how many characters to replace, with what] */
+const typo=(c,before)=>{if(c==='-')return before.endsWith('--')?[2,'—']:null;if(c==='"'||c==="'")return[1,curl(c,before.slice(0,-1))];
+ /* ’90s, ’tis, ’twas start with an apostrophe, not with an opening mark */
+ const m=before.match(/‘(\d0s|t(?:is|was|were|will))[^\p{L}\p{N}]$/iu);return m?[m[0].length,'’'+m[0].slice(1)]:null};
+const curlAll=(s,before='')=>s.split('\n').map((l,i)=>{let o=i?'':before;const n=o.length;for(const c of l)o+=c==='"'||c==="'"?curl(c,o):c;return o.slice(n).replace(/‘(?=(\d0s|t(is|was|were|will))(?![\p{L}\p{N}]))/giu,'’')}).join('\n');
+
 /* ---------- the app: shelf, chapters, page ---------- */
 let A;
 class App{
@@ -229,23 +248,45 @@ class App{
   this.shelf.replaceChildren(st,h('div',{class:'left'},[...B].sort((a,b)=>when(b)-when(a)).map(b=>{const c=lastPage(b),q=c?c.x.split('\n').reverse().find(x=>x.trim()):'';
    return btn([h('span',{class:'m'},stamp(when(b))),h('b',{},name(b)),h('span',{class:'q'},(q||'nothing written yet').replace(/\*|^> /g,''))],()=>this.open(b))})),this.wide?'':h('div',{class:'ft m'},btn('sync',()=>this.sync())));st.scrollLeft=x}
  open(b,c){this.book=b.id;if(c)this.at[b.id]=c.id;else if(!b.pages[this.at[b.id]]||(lastPage(b)?.u||0)>(this.atT[b.id]||0))delete this.at[b.id];this.moving=this.read=this.panel=false;this.tab='page';this.all();this.pg.scrollTop=0;if(this.wide)this.caret()}
- newBook(){const B=books(),id=newId('b'),p=page(1),b={id,t:'',ts:Date.now(),o:B.length?B.at(-1).o+1:1,u:Date.now(),pages:{[p.id]:p},deleted:{}};DB.set(id,{b,base:{}});this.book=id;this.read=this.panel=this.focus=this.moving=false;this.tab='chapters';this.all();changed(id);this.chs.querySelector('textarea').focus()}
+ newBook(){const B=books(),id=newId('b'),p=page(1),by=[...B].sort((x,y)=>y.ts-x.ts).find(x=>x.a)?.a,b={id,t:'',...(by?{a:by}:{}),ts:Date.now(),o:B.length?B.at(-1).o+1:1,u:Date.now(),pages:{[p.id]:p},deleted:{}};DB.set(id,{b,base:{}});this.book=id;this.read=this.panel=this.focus=this.moving=false;this.tab='chapters';this.all();changed(id);this.chs.querySelector('textarea').focus()}
  newPage(note){const b=this.b,p=page(end(b,note),note?{note:1}:{});b.pages[p.id]=p;changed(b.id);this.open(b,p);this.pg.querySelector(note?'.ed':'.ct')?.focus();if(note)this.caret()}
  stats(){const w=words(this.b),t=todays(this.b);return `${num(w)} ${w===1?'word':'words'}`+(t?`, ${num(t)} today`:'')}
- drawChs(){const b=this.b;if(!b){this.chs.replaceChildren(h('p',{class:'wc m'},'no books yet'),btn('start a book',()=>this.newBook(),'m u',{style:'min-height:44px'}),btn('sync with your other devices',()=>this.sync(),'m u',{style:'min-height:44px'}));if(!this.wide&&this.tab!=='page')this.tab='chapters';return}
-  const hold=document.activeElement===this.bt,sel=hold&&this.bt.selectionStart;
+ drawChs(){if(this.dragging)return;const b=this.b;if(!b){this.chs.replaceChildren(h('p',{class:'wc m'},'no books yet'),btn('start a book',()=>this.newBook(),'m u',{style:'min-height:44px'}),btn('sync with your other devices',()=>this.sync(),'m u',{style:'min-height:44px'}));if(!this.wide&&this.tab!=='page')this.tab='chapters';return}
+  const was=document.activeElement,hold=was===this.bt?'bt':was&&was===this.ba?'ba':'',sel=hold&&was.selectionStart;
   this.bt=h('textarea',{class:'bt',rows:1,placeholder:'title of the book','aria-label':'Title of the book',value:b.t,on:{input:e=>{b.t=e.target.value.replace(/\n/g,' ');b.u=Math.max(Date.now(),b.u+1);this.drawShelf();changed(b.id);this.fit()},keydown:e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();this.tab='page';this.show();this.pg.querySelector('.ct')?.focus()}}}});
+  this.ba=h('textarea',{class:'ba',rows:1,placeholder:'author','aria-label':'Author',autocapitalize:'words',value:b.a||'',on:{input:e=>{const v=e.target.value.replace(/\n/g,' ');if(v)b.a=v;else delete b.a;b.u=Math.max(Date.now(),b.u+1);changed(b.id);this.fit()},keydown:e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();this.tab='page';this.show();this.pg.querySelector('.ct')?.focus()}}}});
   this.wc=h('div',{class:'wc m'},this.stats());
-  const cur=this.c,li=(c,i)=>h('button',{type:'button','data-p':c.id,class:'li'+(c===cur?' pd':'')+(c.note?' nt':''),on:{click:()=>this.open(b,c)}},c.note?null:h('span',{class:'m'},i+1),h('span',{},first(c)));
-  this.chs.replaceChildren(this.bt,this.wc,...list(b).map(li),btn('new chapter',()=>this.newPage(),'add m'),h('div',{class:'gh m'},'notes'),...list(b,1).map(li),btn('new note',()=>this.newPage(1),'add m'),
+  const cur=this.c,li=(c,i)=>h('button',{type:'button','data-p':c.id,class:'li'+(c===cur?' pd':'')+(c.note?' nt':''),title:'drag to move',on:{click:()=>{if(Date.now()-(this.dropped||0)>300)this.open(b,c)},pointerdown:e=>this.grab(e,b,c),contextmenu:e=>{if(e.pointerType!=='mouse')e.preventDefault()}}},h('span',{class:'m'},i+1),h('span',{},first(c)));
+  this.chs.replaceChildren(this.bt,this.ba,this.wc,...list(b).map(li),this.addC=btn('new chapter',()=>this.newPage(),'add m'),h('div',{class:'gh m'},'notes'),...list(b,1).map(li),this.addN=btn('new note',()=>this.newPage(1),'add m'),
    h('div',{class:'ft m'},btn('export as PDF',e=>this.export(e.currentTarget,'PDF')),btn('export as Word',e=>this.export(e.currentTarget,'Word')),h('div',{},btn('sync',()=>this.sync())),h('div',{},btn('delete book',()=>this.delBook()))));
-  if(hold){this.bt.focus();this.bt.setSelectionRange(sel,sel)}}
+  if(hold){this[hold].focus();this[hold].setSelectionRange(sel,sel)}}
+ /* dragging a chapter or a note: with the mouse at once, on a touch screen after holding it for a moment, so that scrolling still works */
+ grab(e,b,p){if(e.button||this.dragging)return;const el=e.currentTarget,touch=e.pointerType!=='mouse',x0=e.clientX,y0=e.clientY,off=y0-el.getBoundingClientRect().top,box=this.chs;let y=y0,raf,hold;
+  const place=()=>{el.style.transform='';const rows=[...box.querySelectorAll('.li')].filter(r=>r!==el),k=rows.filter(r=>r.compareDocumentPosition(this.addC)&4);
+    const to=[...k,this.addC,...rows.slice(k.length),this.addN].find(r=>{const q=r.getBoundingClientRect();return y<q.top+q.height/2})||this.addN;
+    if(el.nextElementSibling!==to)to.before(el);
+    let i=0;box.querySelectorAll('.li').forEach(r=>{const n=!(r.compareDocumentPosition(this.addC)&4);r.classList.toggle('nt',n);if(!n)r.firstChild.textContent=++i});
+    el.style.transform=`translateY(${y-off-el.getBoundingClientRect().top}px)`};
+  const roll=()=>{const q=box.getBoundingClientRect(),v=y<q.top+44?-1:y>q.bottom-44?1:0;if(v){const t=box.scrollTop;box.scrollTop+=v*7;if(box.scrollTop!==t)place()}raf=requestAnimationFrame(roll)};
+  const begin=()=>{this.dragging=true;el.classList.add('drag');box.classList.add('dragging');place();roll()};
+  const move=e=>{y=e.clientY;if(this.dragging){e.preventDefault();place()}else if(Math.hypot(e.clientX-x0,y-y0)>(touch?9:5)){if(touch)finish();else begin()}};
+  const finish=drop=>{clearTimeout(hold);cancelAnimationFrame(raf);removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',stop);removeEventListener('keydown',esc,true);box.removeEventListener('touchmove',still);
+   if(!this.dragging)return;this.dragging=false;this.dropped=Date.now();box.classList.remove('dragging');if(drop===true&&b.pages[p.id]===p&&!b.gone)this.settle(b,p,el);else this.drawChs()};
+  const up=()=>finish(true),stop=()=>finish(),esc=e=>{if(e.key==='Escape'&&this.dragging){e.stopPropagation();finish()}},still=e=>{if(this.dragging)e.preventDefault()};
+  addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',stop);addEventListener('keydown',esc,true);box.addEventListener('touchmove',still,{passive:false});if(touch)hold=setTimeout(begin,350)}
+ /* only the page that moved gets a new place, so other devices' changes to the rest are left alone */
+ settle(b,p,el){const note=!(el.compareDocumentPosition(this.addC)&4),was=p.note,o=p.o,before=list(b,was).indexOf(p),ids=[...this.chs.querySelectorAll('.li')].filter(r=>!(r.compareDocumentPosition(this.addC)&4)===note).map(r=>r.dataset.p),i=ids.indexOf(p.id),L=ids.map(k=>b.pages[k]).filter(Boolean),a=L[i-1],z=L[i+1];
+  if(!!was===note&&before===i){this.drawChs();return}
+  if(note)p.note=1;else delete p.note;
+  if(a&&z&&z.o-a.o<1e-6)L.forEach((x,k)=>{x.o=k+1;touchP(x)});else p.o=a&&z?(a.o+z.o)/2:a?a.o+1:z?z.o-1:1;
+  touchP(p);this.atT[b.id]=Date.now()+1;const y=this.pg.scrollTop;this.drawChs();if(!this.panel){this.drawPg();this.pg.scrollTop=y}this.show();changed(b.id);
+  if(!!was!==note)this.toast(note?'now a note':'now a chapter','undo',()=>{if(was)p.note=1;else delete p.note;p.o=o;touchP(p);this.all();changed(b.id)})}
  /* kind: PDF or Word */
  async export(el,kind){const b=this.b,label='export as '+kind,say=(m,e)=>{el.textContent=m;if(e)setTimeout(()=>el.textContent=label,3000)};
   if(el.ready){const f=el.ready;el.ready=null;try{await navigator.share({files:[f]});say('exported',1)}catch{say('not saved',1)}return}
   say('making the '+kind+' file');
   try{const L=list(b).map(c=>({t:c.t,p:c.x.split('\n')})),n=name(b),pdf=kind==='PDF';await need(pdf?['jspdf.umd.min.js','fonts.js','pdf.js']:['docx.js']);await new Promise(r=>setTimeout(r));
-   const blob=(pdf?kbPdf:kbDocx)(n,L),fn=(n.replace(/[\\/:*?"<>|]+/g,' ').trim()||'untitled')+(pdf?'.pdf':'.docx'),f=new File([blob],fn,{type:blob.type||'application/pdf'});
+   const blob=(pdf?kbPdf:kbDocx)(n,L,(b.a||'').trim()),fn=(n.replace(/[\\/:*?"<>|]+/g,' ').trim()||'untitled')+(pdf?'.pdf':'.docx'),f=new File([blob],fn,{type:blob.type||'application/pdf'});
    /* an iPhone web app saves files through the share sheet */
    if(matchMedia('(hover:none)').matches&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});say('exported',1)}catch(e){if(e.name==='NotAllowedError'){el.ready=f;say('ready, tap to save')}else say('not saved',1)}return}
    const a=h('a',{href:URL.createObjectURL(blob),download:fn});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000);say('exported',1)}catch(e){console.error(e);say('could not make it',1)}}
@@ -262,7 +303,7 @@ class App{
   this.toast(say,'undo',()=>{if(to!==b)this.drop(to,p);if(blank&&!blank.x&&!blank.t)this.drop(b,blank);p.o=o;if(was)p.note=1;else delete p.note;this.add(b,p);this.open(b,p);changed(b.id,to.id)})}
  drawPg(){const b=this.b;this.ed=null;if(this.panel){this.pg.replaceChildren(this.panel==='find'?this.results():this.syncPanel());return}const c=this.c;if(!c){this.pg.replaceChildren();return}
   this.at[b.id]=c.id;this.atT[b.id]=Date.now();
-  if(this.read){this.pg.replaceChildren(h('div',{class:'sheet rd'},h('div',{class:'t'},name(b)),list(b).map(c=>[h('h3',{},c.t),...c.x.split('\n').map(p=>fill(h('p'),p))])));return}
+  if(this.read){this.pg.replaceChildren(h('div',{class:'sheet rd'},h('div',{class:'t'},name(b),b.a&&h('div',{class:'by_'},b.a)),list(b).map(c=>[h('h3',{},c.t),...c.x.split('\n').map(p=>fill(h('p'),p))])));return}
   const main=list(b),i=main.indexOf(c),nx=main[i+1];
   const swap=d=>{const q=main[i+d],o=c.o;c.o=q.o;q.o=o;if(c.o===q.o)main.forEach((x,k)=>{x.o=k===i?i+d:k===i+d?i:k;touchP(x)});touchP(c);touchP(q);this.drawChs();this.drawPg();this.fit();changed(b.id)};
   const to=this.moving&&h('div',{class:'to'},c.note?btn('into the chapters',()=>this.send(c,b,0,'now a chapter')):[i>0&&btn('earlier',()=>swap(-1)),i<main.length-1&&btn('later',()=>swap(1)),btn('to notes',()=>this.send(c,b,1,'now a note'))],
@@ -272,12 +313,15 @@ class App{
   const ed=this.ed=h('div',{class:'ed'+(c.note?' nt':''),contenteditable:'true',role:'textbox','aria-multiline':'true','aria-label':'Text',spellcheck:'true'},c.x.split('\n').map(p=>fill(h('p'),p)));
   const nil=()=>ed.classList.toggle('nil',ed.childNodes.length<2&&!ed.textContent);nil();
   ed.addEventListener('focus',()=>{try{document.execCommand('defaultParagraphSeparator',false,'p')}catch{}});
-  ed.addEventListener('paste',e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n').replace(/\n{2,}/g,'\n').trim())});
+  ed.addEventListener('paste',e=>{e.preventDefault();document.execCommand('insertText',false,curlAll(e.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n').replace(/\n{2,}/g,'\n').trim(),this.before()))});
   /* enter on an empty line of a quote ends the quote */
   ed.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing)return;const p=this.para();if(p?.classList.contains('qt')&&!p.textContent.trim()){e.preventDefault();p.classList.remove('qt','by');ed.dispatchEvent(new Event('input'))}});
   ed.addEventListener('drop',e=>e.preventDefault());
   ed.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.altKey){const k=e.key.toLowerCase();if(k==='u')e.preventDefault();else if(k==='b'||k==='i'){e.preventDefault();this.format(k==='b'?'bold':'italic')}}});
-  ed.addEventListener('input',()=>{if(!ed.firstElementChild){const t=ed.textContent;ed.replaceChildren(fill(h('p'),t));this.caret()}
+  ed.addEventListener('input',e=>{
+   /* cmd + Z brings back what was typed */
+   if(e.inputType==='insertText'&&e.data?.length===1){const s=getSelection(),n=s.anchorNode,o=s.anchorOffset,f=s.isCollapsed&&n?.nodeType===3&&typo(e.data,this.before());if(f&&f[0]<=o){s.setBaseAndExtent(n,o-f[0],n,o);if(document.execCommand('insertText',false,f[1]))return}}
+   if(!ed.firstElementChild){const t=ed.textContent;ed.replaceChildren(fill(h('p'),t));this.caret()}
    for(const p of ed.children){const q=p.classList.contains('qt');p.classList.toggle('brk',!q&&p.textContent.trim()==='***');p.classList.toggle('by',q&&BY.test(p.textContent))}
    ed.querySelectorAll('span[style]').forEach(x=>{x.style.fontSize=x.style.lineHeight=x.style.textIndent=''});
    const k=dayKey();if(c.d!==k){c.d=k;c.w=count(c.x)}
@@ -286,6 +330,8 @@ class App{
    if(!this.wide)this.old=true;changed(b.id);this.mark()});
   this.pg.replaceChildren(h('div',{class:'sheet'},hd,ti,ed,!c.note&&(nx?btn('next, '+first(nx),()=>this.open(b,nx),'nx m'):btn('new chapter',()=>this.newPage(),'nx m'))))}
  caret(keepIt,start){const ed=this.ed;if(!ed)return;const s=getSelection();if(keepIt&&ed.contains(s.anchorNode)){this.mark();return}ed.focus({preventScroll:true});const r=document.createRange();r.selectNodeContents(start?ed.firstElementChild:ed.lastElementChild);r.collapse(!!start);s.removeAllRanges();s.addRange(r);if(!start)ed.lastElementChild.scrollIntoView({block:'nearest'});this.mark()}
+ /* the text of this paragraph up to the caret */
+ before(){const s=getSelection();if(!s.rangeCount)return'';const g=s.getRangeAt(0),r=document.createRange();r.selectNodeContents(this.para()||g.startContainer);r.setEnd(g.startContainer,g.startOffset);return r.toString()}
  para(){let p=getSelection().anchorNode;if(!p||p===this.ed||!this.ed?.contains(p))return null;while(p.parentNode!==this.ed)p=p.parentNode;return p.nodeType===1?p:null}
  format(k){if(!this.ed?.contains(getSelection().anchorNode))return;
   if(k==='quote'){const g=getSelection().getRangeAt(0),L=[...this.ed.children].filter(p=>g.intersectsNode(p)),on=L.every(p=>p.classList.contains('qt'));L.forEach(p=>p.classList.toggle('qt',!on));this.ed.dispatchEvent(new Event('input'));return}
@@ -378,6 +424,9 @@ async function connect(repo,tok,say){const token=tok.value.trim();if(!token)retu
  }catch(e){return say(e.message==='token refused'?'GitHub refused that token.':'Could not reach GitHub. Check the connection.')}
  cfg=c;LS.set('sync',c);for(const r of DB.values()){delete r.sha;delete r.seen}await sync();if(A.panel)A.drawPg()}
 const report=()=>{if(A)A.st.textContent=full?'cannot save on this device':cfg?note||'':'this device only'};
+
+/* the same in titles and in the note box */
+addEventListener('input',e=>{const t=e.target;if(t.tagName!=='TEXTAREA'||e.inputType!=='insertText'||e.data?.length!==1)return;const o=t.selectionStart,f=typo(e.data,t.value.slice(0,o));if(!f)return;t.setSelectionRange(o-f[0],o);if(!document.execCommand('insertText',false,f[1]))t.setRangeText(f[1],o-f[0],o,'end')},true);
 
 /* ---------- start ---------- */
 let mode=LS.get('mode','dark');
