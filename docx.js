@@ -1,7 +1,7 @@
 /* Kb: a book as a Word file, laid out the way editors expect: A4, Times New Roman 12, wide lines, real chapter headings */
 window.kbDocx = (title, chapters) => {
   const X = s => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const runs = s => s.split(/(\*[^*]+\*)/).filter(Boolean).map(x => { const i = /^\*[^*]+\*$/.test(x); return `<w:r>${i ? '<w:rPr><w:i/></w:rPr>' : ''}<w:t xml:space="preserve">${X(i ? x.slice(1, -1) : x)}</w:t></w:r>`; }).join('');
+  const runs = s => kbMarks(s).map(([x, b, i]) => `<w:r>${b || i ? `<w:rPr>${b ? '<w:b/>' : ''}${i ? '<w:i/>' : ''}</w:rPr>` : ''}<w:t xml:space="preserve">${X(x)}</w:t></w:r>`).join('');
   const para = (style, s) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${runs(s)}</w:p>`;
   let body = para('Title', title);
   for (const c of chapters) {

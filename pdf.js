@@ -2,7 +2,7 @@
 window.kbPdf = (title, chapters) => {
   const W = 420, H = 595, X = 58, TOP = 64, SIZE = 10, LEAD = 16.5, IND = 16, LAST = H - 76;
   const doc = new jspdf.jsPDF({unit: 'pt', format: [W, H], compress: true, putOnlyUsedFonts: true});
-  for (const [k, style] of [['r', 'normal'], ['m', 'medium'], ['i', 'italic']]) {
+  for (const [k, style] of [['r', 'normal'], ['m', 'medium'], ['i', 'italic'], ['b', 'bold'], ['z', 'bolditalic']]) {
     doc.addFileToVFS(k + '.ttf', KB_FONTS[k]); doc.addFont(k + '.ttf', 'Inter', style);
   }
   doc.setProperties({title, creator: 'Kb'});
@@ -12,9 +12,9 @@ window.kbPdf = (title, chapters) => {
   /* words that keep their own style, broken into lines */
   const lines = (text, max, indent, base) => {
     const bits = [];
-    text.split(/(\*[^*]+\*)/).forEach(part => {
-      const it = /^\*[^*]+\*$/.test(part), st = it ? 'italic' : base;
-      (it ? part.slice(1, -1) : part).split(/(\s+)/).forEach(w => { if (w) bits.push([w, st]); });
+    kbMarks(text).forEach(([part, b, i]) => {
+      const st = b && i ? 'bolditalic' : b ? 'bold' : i ? 'italic' : base;
+      part.split(/(\s+)/).forEach(w => { if (w) bits.push([w, st]); });
     });
     /* join pieces with no space between them, so a comma stays with its italic word */
     const words = []; let glue = false, gap = false;

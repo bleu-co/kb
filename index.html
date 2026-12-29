@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;1,400;1,600&display=swap" rel="stylesheet">
 <style>
 /* Same two greys, type and Pd details as the other K apps. */
 :root{--bg:#141414;--ink:#ebebeb;--soft:rgba(235,235,235,.72);--faint:rgba(235,235,235,.5);--dim:rgba(235,235,235,.26);--hair:rgba(235,235,235,.16);color-scheme:dark}
@@ -111,6 +111,9 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 .ph .shelf{display:flex;flex-direction:column}.ph .shelf>*{flex:none}.ph .ft button{min-height:44px}.ph .hd button{min-height:44px}
 .ph:has(.ed:focus,.ct:focus,.bt:focus,.sy input:focus) .jot{display:none}
 .sy{padding:14px 16px 6px;margin-top:8px}.fd{display:block;color:var(--faint);margin-bottom:15px}
+/* bold and italic */
+strong,b{font-weight:600}.f.italic{font-style:italic}.f.bold{font-weight:700}.f[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:5px}
+.fbar{display:none;flex:none;gap:0;border-top:1px solid var(--hair);padding:0 9px;color:var(--faint)}.fbar button{min-height:44px;padding:0 13px}.ph:has(.ed:focus) .fbar{display:flex}
 /* search */
 .jot .two{display:flex;gap:12px}.jot .nb{flex:1}.jot .qs{display:flex;align-items:center;gap:10px}.mac .qs{width:300px}.ph .qs{flex:0 0 108px;padding-right:6px;transition:flex-basis .2s}
 .jot input{border:0;padding:0;font-size:16px;line-height:1.5;-webkit-appearance:none;appearance:none}.clr{min-height:24px;flex:none;color:var(--ink)}.app:not(.finding) .clr{display:none}.qs .m{color:var(--faint);white-space:nowrap;flex:none}.qs .clr{color:var(--ink)}
@@ -169,10 +172,17 @@ const changed=(...ids)=>{ids.forEach(i=>stale.add(i));ct||=setTimeout(keep,400);
 /* closing the app can outrun IndexedDB, so the open page is also written here, at once */
 const rescue=()=>{const p=A?.c;if(p&&stale.size)LS.set('rescue',{b:A.b.id,p});keep()};
 
-/* ---------- paragraphs: plain text with *italics* ---------- */
+/* ---------- paragraphs: plain text with *italics*, **bold** and ***both*** ---------- */
+const IN='[^\\s*](?:[^*]*[^\\s*])?',MARK=new RegExp(`(\\*{3}${IN}\\*{3}|\\*{2}${IN}\\*{2}|\\*${IN}\\*)`);
+/* a paragraph as [text, bold, italic] pieces; the PDF and Word exports use it too */
+const marks=window.kbMarks=s=>s.split(MARK).map((x,k)=>{if(!(k%2))return[x,false,false];const n=x.match(/^\*+/)[0].length;return[x.slice(n,-n),n>1,n!==2]}).filter(x=>x[0]);
+const plain=s=>marks(s).map(x=>x[0]).join('');
 const fill=(p,s)=>{p.className=s.trim()==='***'?'brk':'';if(p.className||!s){p.textContent=s;if(!s)p.append(h('br'));return p}
- s.split(/(\*[^*]+\*)/).forEach(x=>{if(x)p.append(/^\*[^*]+\*$/.test(x)?h('em',{},x.slice(1,-1)):x)});return p};
-const inline=e=>[...e.childNodes].map(c=>c.nodeType===3?c.data:c.nodeName==='BR'?'':/^(I|EM)$/.test(c.nodeName)||c.style?.fontStyle==='italic'?(c.textContent?'*'+c.textContent+'*':''):inline(c)).join('').replace(/\u00a0/g,' ').replace(/\n/g,' ');
+ for(const[x,b,i]of marks(s)){let n=x;if(i)n=h('em',{},n);if(b)n=h('strong',{},n);p.append(n)}return p};
+const inline=e=>{const R=[],walk=(n,b,i)=>{for(const c of n.childNodes){if(c.nodeType===3){const t=c.data.replace(/\u00a0|\n/g,' '),l=R.at(-1);if(!t)continue;if(l&&l[1]===b&&l[2]===i)l[0]+=t;else R.push([t,b,i])}else if(c.nodeName!=='BR'){const w=c.style?.fontWeight,f=c.style?.fontStyle;
+  walk(c,w?w==='bold'||+w>=600:b||/^(B|STRONG)$/.test(c.nodeName),f?f==='italic':i||/^(I|EM)$/.test(c.nodeName))}}};walk(e,false,false);
+ /* the asterisks hug the words, spaces stay outside */
+ return R.map(([t,b,i])=>{const m=(b?'**':'')+(i?'*':''),w=t.trim();if(!m||!w||w.includes('*'))return t;const a=t.indexOf(w);return t.slice(0,a)+m+w+m+t.slice(a+w.length)}).join('')};
 const read=ed=>[...ed.childNodes].map(c=>c.nodeType===3?c.data:inline(c)).join('\n');
 
 /* ---------- the app: shelf, chapters, page ---------- */
@@ -189,7 +199,7 @@ class App{
   this.jt=h('textarea',{rows:1,placeholder:'a note for any book','aria-label':'A note for any book',value:jt,on:{input:()=>{LS.set('jot',this.jt.value);this.forWhom()}}});
   this.forE=h('div',{class:'for m'});this.qs=h('input',{type:'text',placeholder:'search','aria-label':'Search all books',autocomplete:'off',autocapitalize:'off',spellcheck:'false',enterkeyhint:'search',value:this.qs?.value||'',on:{input:()=>this.find(),focus:()=>this.find(),keydown:e=>{if(e.key==='Escape'){this.qs.value='';this.find();this.qs.blur()}else if(e.key==='Enter'){e.preventDefault();this.pg.querySelector('.hit')?.focus()}}}});this.found=h('span',{class:'m'});const clear=btn('clear',()=>{this.qs.value='';this.find()},'m clr');
   this.jot=h('div',{class:'jot'},this.toastE,h('div',{class:'two'},h('div',{class:'pd qs'},this.qs,this.found,clear),h('div',{class:'pd nb'},this.jt)),this.forE);
-  this.r.replaceChildren(...[this.top,!this.wide&&this.row,h('div',{class:'cols'},this.shelf,this.chs,this.pg),this.jot].filter(Boolean));this.all()}
+  this.r.replaceChildren(...[this.top,!this.wide&&this.row,h('div',{class:'cols'},this.shelf,this.chs,this.pg),!this.wide&&h('div',{class:'fbar m'},this.fmt()),this.jot].filter(Boolean));this.all()}
  all(){this.bar();this.drawShelf();this.drawChs();this.drawPg();this.forWhom();this.show()}
  show(){const none=!this.b;if(!this.wide){this.row.replaceChildren(...['shelf','chapters','page'].map(t=>h('button',{type:'button',role:'tab','aria-selected':String(this.tab===t),on:{click:()=>{this.tab=t;if(this.panel!=='find'||t!=='page')this.panel=false;this.drawPg();this.show()}}},t)));
    this.shelf.hidden=this.tab!=='shelf';this.chs.hidden=this.tab!=='chapters';this.pg.hidden=this.tab!=='page'&&!this.focus}
@@ -245,14 +255,14 @@ class App{
   const swap=d=>{const q=main[i+d],o=c.o;c.o=q.o;q.o=o;if(c.o===q.o)main.forEach((x,k)=>{x.o=k===i?i+d:k===i+d?i:k;touchP(x)});touchP(c);touchP(q);this.drawChs();this.drawPg();this.fit();changed(b.id)};
   const to=this.moving&&h('div',{class:'to'},c.note?btn('into the chapters',()=>this.send(c,b,0,'now a chapter')):[i>0&&btn('earlier',()=>swap(-1)),i<main.length-1&&btn('later',()=>swap(1)),btn('to notes',()=>this.send(c,b,1,'now a note'))],
    books().filter(x=>x!==b).map(o=>btn('to '+name(o),()=>this.send(c,o,c.note,'moved to '+name(o)))));
-  const hd=h('div',{class:'hd m'},h('span',{},c.note?'note, '+stamp(c.ts):'chapter '+(i+1)),btn(this.moving?'done':'move',()=>{this.moving=!this.moving;this.drawPg();this.fit()}),btn('delete',()=>this.delPage()),to);
+  const hd=h('div',{class:'hd m'},h('span',{},c.note?'note, '+stamp(c.ts):'chapter '+(i+1)),this.wide&&this.fmt(),btn(this.moving?'done':'move',()=>{this.moving=!this.moving;this.drawPg();this.fit()}),btn('delete',()=>this.delPage()),to);
   const ti=this.ti=h('textarea',{class:'ct',rows:1,placeholder:c.note?'title, if it has one':'title of the chapter','aria-label':'Title of the '+(c.note?'note':'chapter'),value:c.t,on:{input:e=>{c.t=e.target.value.replace(/\n/g,' ');touchP(c);this.at[b.id]=c.id;this.drawChs();changed(b.id);this.fit()},keydown:e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();this.caret(false,true)}}}});
   const ed=this.ed=h('div',{class:'ed',contenteditable:'true',role:'textbox','aria-multiline':'true','aria-label':'Text',spellcheck:'true'},c.x.split('\n').map(p=>fill(h('p'),p)));
   const nil=()=>ed.classList.toggle('nil',ed.childNodes.length<2&&!ed.textContent);nil();
   ed.addEventListener('focus',()=>{try{document.execCommand('defaultParagraphSeparator',false,'p')}catch{}});
   ed.addEventListener('paste',e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n').replace(/\n{2,}/g,'\n').trim())});
   ed.addEventListener('drop',e=>e.preventDefault());
-  ed.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&/^[bu]$/i.test(e.key))e.preventDefault()});
+  ed.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.altKey){const k=e.key.toLowerCase();if(k==='u')e.preventDefault();else if(k==='b'||k==='i'){e.preventDefault();this.format(k==='b'?'bold':'italic')}}});
   ed.addEventListener('input',()=>{if(!ed.firstElementChild){const t=ed.textContent;ed.replaceChildren(fill(h('p'),t));this.caret()}
    for(const p of ed.children){const k=p.textContent.trim()==='***';if(p.classList.contains('brk')!==k)p.classList.toggle('brk',k)}
    const k=dayKey();if(c.d!==k){c.d=k;c.w=count(c.x)}
@@ -261,16 +271,19 @@ class App{
    if(!this.wide)this.old=true;changed(b.id);this.mark()});
   this.pg.replaceChildren(h('div',{class:'sheet'},hd,ti,ed,!c.note&&(nx?btn('next, '+first(nx),()=>this.open(b,nx),'nx m'):btn('new chapter',()=>this.newPage(),'nx m'))))}
  caret(keepIt,start){const ed=this.ed;if(!ed)return;const s=getSelection();if(keepIt&&ed.contains(s.anchorNode)){this.mark();return}ed.focus({preventScroll:true});const r=document.createRange();r.selectNodeContents(start?ed.firstElementChild:ed.lastElementChild);r.collapse(!!start);s.removeAllRanges();s.addRange(r);if(!start)ed.lastElementChild.scrollIntoView({block:'nearest'});this.mark()}
- mark(){const ed=this.ed;if(!ed)return;const a=getSelection().anchorNode;if(!a||!ed.contains(a)||a===ed)return;let p=a;while(p.parentNode!==ed)p=p.parentNode;for(const x of ed.children)x.classList.toggle('cur',x===p)}
+ format(k){if(!this.ed?.contains(getSelection().anchorNode))return;document.execCommand('styleWithCSS',false,false);document.execCommand(k);this.mark()}
+ /* pressing one keeps the caret, the selection and the iPhone keyboard */
+ fmt(){return['italic','bold'].map(k=>h('button',{type:'button',class:'f '+k,'data-f':k,'aria-pressed':'false',title:'cmd + '+k[0].toUpperCase(),on:{mousedown:e=>e.preventDefault(),click:()=>this.format(k)}},k))}
+ mark(){const ed=this.ed;if(!ed)return;if(ed.contains(getSelection().anchorNode))this.r.querySelectorAll('[data-f]').forEach(b=>b.setAttribute('aria-pressed',document.queryCommandState(b.dataset.f)));const a=getSelection().anchorNode;if(!a||!ed.contains(a)||a===ed)return;let p=a;while(p.parentNode!==ed)p=p.parentNode;for(const x of ed.children)x.classList.toggle('cur',x===p)}
  forWhom(){this.fit();const t=this.jt.value.trim();this.forE.replaceChildren(...(t?['for',...books().map(b=>btn(name(b),()=>{const p=page(end(b,1),{note:1,x:this.jt.value.trim()});b.pages[p.id]=p;this.jt.value='';LS.del('jot');this.forWhom();this.drawChs();changed(b.id);this.toast('in the notes of '+name(b),'open',()=>this.open(b,p))}))]:[]));this.forE.hidden=!t}
  /* every paragraph that holds all the words, in this book first, then the others; accents are ignored */
  find(){const T=fold(this.qs.value).split(/\s+/).filter(Boolean);this.r.classList.toggle('finding',!!T.length);
   if(!T.length){this.found.textContent='';if(this.panel==='find'){this.panel=false;if(this.was&&!this.wide)this.tab=this.was;this.drawPg();this.show()}return}
   if(this.panel!=='find'){this.was=this.tab;this.focus=this.read=false;this.panel='find';this.tab='page';this.bar();this.show();this.pg.scrollTop=0}this.drawPg()}
  results(){const T=fold(this.qs.value).split(/\s+/).filter(Boolean),out=[];let n=0;const has=s=>{const f=fold(s);return T.every(t=>f.includes(t))};
-  const cut=s=>{s=s.replace(/\*([^*]+)\*/g,'$1');const f=fold(s),same=f.length===s.length,i=same?Math.min(...T.map(t=>f.indexOf(t))):0;let a=0;if(i>70){a=s.lastIndexOf(' ',i-40)+1}const q=s.slice(a,a+190),g=same?fold(q):'';const on=new Uint8Array(q.length);
+  const cut=s=>{s=plain(s);const f=fold(s),same=f.length===s.length,i=same?Math.min(...T.map(t=>f.indexOf(t))):0;let a=0;if(i>70){a=s.lastIndexOf(' ',i-40)+1}const q=s.slice(a,a+190),g=same?fold(q):'';const on=new Uint8Array(q.length);
    if(same)for(const t of T)for(let k=g.indexOf(t);k>=0;k=g.indexOf(t,k+t.length))on.fill(1,k,k+t.length);const R=[a?'…':''];for(let k=0;k<q.length;){let e=k;while(e<q.length&&on[e]===on[k])e++;R.push(on[k]?h('mark',{},q.slice(k,e)):q.slice(k,e));k=e}if(a+190<s.length)R.push('…');return R};
-  for(const b of books().sort((x,y)=>(y===this.b)-(x===this.b))){const rows=[];for(const p of [...list(b),...list(b,1)]){const L=p.x.split('\n'),hit=(k)=>{n++;if(n<=200)rows.push(btn([h('span',{class:'m'},p.note?'note':first(p)),h('span',{class:'q'},cut(k<0?p.t:L[k]))],()=>this.jump(b,p,k),'hit'))};if(p.t&&has(p.t))hit(-1);L.forEach((x,k)=>x&&has(x)&&hit(k))}if(rows.length)out.push(h('div',{class:'gb'},name(b)),...rows)}
+  for(const b of books().sort((x,y)=>(y===this.b)-(x===this.b))){const rows=[];for(const p of [...list(b),...list(b,1)]){const L=p.x.split('\n'),hit=(k)=>{n++;if(n<=200)rows.push(btn([h('span',{class:'m'},p.note?'note':first(p)),h('span',{class:'q'},cut(k<0?p.t:L[k]))],()=>this.jump(b,p,k),'hit'))};if(p.t&&has(p.t))hit(-1);L.forEach((x,k)=>x&&has(plain(x))&&hit(k))}if(rows.length)out.push(h('div',{class:'gb'},name(b)),...rows)}
   this.found.textContent=n+' found';return h('div',{class:'sheet fr'},n?out:h('p',{class:'wc m'},'nothing found'),n>200&&h('p',{class:'wc m'},'showing the first 200'))}
  jump(b,p,k){const T=fold(this.qs.value).split(/\s+/).filter(Boolean);this.open(b,p);const e=k<0?this.ti:this.ed.children[k];if(!e)return;e.scrollIntoView({block:'center'});e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1600);
   if(this.wide&&k>=0){/* the caret goes to just after the word, nothing is selected */const w=document.createTreeWalker(e,4),r=document.createRange();let x;r.selectNodeContents(e);r.collapse(false);while(x=w.nextNode()){const f=fold(x.data),i=f.indexOf(T[0]);if(i>=0&&f.length===x.data.length){r.setStart(x,i+T[0].length);r.collapse(true);break}}const s=getSelection();this.ed.focus({preventScroll:true});s.removeAllRanges();s.addRange(r)}}
